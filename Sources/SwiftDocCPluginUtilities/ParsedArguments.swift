@@ -141,14 +141,16 @@ enum DocCArguments {
     ///
     /// The plugin defines this option so that it can pass a default value for older versions of `docc` which require this.
     static let fallbackDisplayName = CommandLineArgument.Option(
-        preferred: "--fallback-display-name"
+        preferred: "--fallback-display-name",
+        alternatives: ["--display-name"]
     )
     
     /// A fallback value for the bundle identifier, if the documentation catalog doesn't specify one or if the build has no symbol information.
     ///
     /// The plugin defines this option so that it can pass a default value for older versions of `docc` which require this.
     static let fallbackBundleIdentifier = CommandLineArgument.Option(
-        preferred: "--fallback-bundle-identifier"
+        preferred: "--fallback-bundle-identifier",
+        alternatives: ["--bundle-identifier"]
     )
     
     /// A fallback value for the "module kind" display name, if the documentation catalog doesn't specify one.
