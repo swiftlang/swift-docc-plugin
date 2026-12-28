@@ -138,6 +138,29 @@ final class ParsedArgumentsTests: XCTestCase {
             ]
         )
         
+        let argumentsWithAlternativeNames = ParsedArguments(
+            ["--display-name", "custom-display-name", "--bundle-identifier", "custom-bundle-identifier"]
+        )
+        
+        XCTAssertEqual(
+            argumentsWithAlternativeNames.doccArguments(
+                action: .convert,
+                targetKind: .library,
+                doccCatalogPath: nil,
+                targetName: "MyTarget",
+                symbolGraphDirectoryPath: "/my/symbol-graph",
+                outputPath: "/my/output-path"
+            ),
+            [
+                "convert",
+                "--display-name", "custom-display-name",
+                "--bundle-identifier", "custom-bundle-identifier",
+                "--emit-lmdb-index",
+                "--additional-symbol-graph-dir", "/my/symbol-graph",
+                "--output-path", "/my/output-path"
+            ]
+        )
+        
         let argumentsWithSymbolGraphDir = ParsedArguments(
             ["--additional-symbol-graph-dir", "/my/custom/symbol-graph"]
         )
