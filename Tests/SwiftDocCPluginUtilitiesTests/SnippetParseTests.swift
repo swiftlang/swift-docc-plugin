@@ -1083,3 +1083,663 @@ class SnippetParseMultilineBlockCommentTests: XCTestCase {
         XCTAssertTrue(snippet.presentationCode.contains("<p>Hello</p>"))
     }
 }
+
+// MARK: Multiline String Literal Tests
+
+class SnippetParseMultilineStringTests: XCTestCase {
+    static let fakeSnippetsDir = URL(fileURLWithPath: "/tmp/MyPackage/Snippets")
+    static let fakeSwiftFile = fakeSnippetsDir.appendingPathComponent("Example.swift")
+
+    func testSwiftMultilineStringIgnoresVisibilityMarkers() {
+        let source = """
+        // snippet.hide
+        import Snippets_Example
+
+        // snippet.show
+        let _: String = \"\"\"
+        Only this part of the code will be shown.
+
+        // snippet.hide
+
+        Snippet markers inside multiline string literals are ignored.
+
+        // snippet.show
+        \"\"\"
+        """
+
+        let expectedCode = """
+        let _: String = \"\"\"
+        Only this part of the code will be shown.
+
+        // snippet.hide
+
+        Snippet markers inside multiline string literals are ignored.
+
+        // snippet.show
+        \"\"\"
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftHiddenMultilineStringIgnoresShowMarker() {
+        let source = """
+        // snippet.hide
+        import Snippets_Example
+
+        // snippet.show
+        // snippet.hide
+        let _: String = \"\"\"
+        Only this part of the code will be shown.
+
+        // snippet.show
+
+        Snippet markers inside multiline string literals are ignored.
+
+        \"\"\"
+        // snippet.show
+        let visible = true
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual("let visible = true", snippet.presentationCode)
+    }
+
+    func testSwiftMultilineStringIgnoresSliceAndBlockCommentMarkers() {
+        let source = """
+        // snippet.example
+        let text = \"\"\"
+        // snippet.end
+        // snippet.inner
+        /* snippet.hide */ trailing
+        /*
+          snippet.hide
+        */
+        \"\"\"
+        // snippet.end
+        """
+
+        let expectedCode = """
+        let text = \"\"\"
+        // snippet.end
+        // snippet.inner
+        /* snippet.hide */ trailing
+        /*
+          snippet.hide
+        */
+        \"\"\"
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+        XCTAssertEqual(1, snippet.slices.count)
+        XCTAssertEqual(expectedCode, snippet["example"])
+        XCTAssertTrue(snippet.warnings.isEmpty)
+    }
+
+    func testSwiftExtendedMultilineStringDelimiters() {
+        let source = """
+        let raw = #\"\"\"
+        \"\"\"
+        // snippet.hide
+        \\#\"\"\"#
+        \\\\#\"\"\"#
+        // snippet.show
+        \"\"\"#
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        let raw = #\"\"\"
+        \"\"\"
+        // snippet.hide
+        \\#\"\"\"#
+        \\\\#\"\"\"#
+        // snippet.show
+        \"\"\"#
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftDoubleHashExtendedMultilineString() {
+        let source = """
+        let raw = ##\"\"\"
+        \"\"\"#
+        // snippet.hide
+        \"\"\"##
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        let raw = ##\"\"\"
+        \"\"\"#
+        // snippet.hide
+        \"\"\"##
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftEscapedTripleQuotesInsideMultilineString() {
+        let source = """
+        let s = \"\"\"
+        \\"\\"\\"
+        // snippet.hide
+        \"\"\"
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        let s = \"\"\"
+        \\"\\"\\"
+        // snippet.hide
+        \"\"\"
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftTripleQuotesInCommentsAndSingleLineStringsDoNotStartMultilineString() {
+        let source = """
+        // A snippet with triple quotes in comments and single-line strings.
+
+        // Comment mentioning \"\"\"
+        /* Block comment with \"\"\" */
+        let a = "string with \\"\\"\\" quotes"
+        let b = #"raw string with \"\"\" quotes"#
+        let c = #\"\"\"#
+        let d = #\"\"\"a\"#
+        let e = 1 /* mid-line block comment
+        \"\"\"
+        */
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        // Comment mentioning \"\"\"
+        /* Block comment with \"\"\" */
+        let a = "string with \\"\\"\\" quotes"
+        let b = #"raw string with \"\"\" quotes"#
+        let c = #\"\"\"#
+        let d = #\"\"\"a\"#
+        let e = 1 /* mid-line block comment
+        \"\"\"
+        */
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftInterpolationAndConsecutiveMultilineStrings() {
+        let source = """
+        let prefix = "value: \\(foo("a\\"b"))" + \"\"\"
+        // snippet.hide
+        first
+        \"\"\" + \"\"\"
+        // snippet.hide
+        second
+        \"\"\"
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        let prefix = "value: \\(foo("a\\"b"))" + \"\"\"
+        // snippet.hide
+        first
+        \"\"\" + \"\"\"
+        // snippet.hide
+        second
+        \"\"\"
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftMultilineStringAfterMultilineBlockComment() {
+        let source = """
+        // A snippet with a multiline string after a block comment.
+
+        /*
+          Not a snippet marker
+        */ let s = \"\"\"
+        // snippet.hide
+        \"\"\"
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        /*
+          Not a snippet marker
+        */ let s = \"\"\"
+        // snippet.hide
+        \"\"\"
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testJavaTextBlockIgnoresMarkers() {
+        let javaFile = Self.fakeSnippetsDir.appendingPathComponent("Example.java")
+        let source = """
+        String text = \"\"\"
+            // snippet.hide
+            /* snippet.hide */
+            \\"\\"\\"
+            \"\"\";
+        // snippet.hide
+        int hidden = 1;
+        // snippet.show
+        int visible = 2;
+        """
+
+        let expectedCode = """
+        String text = \"\"\"
+            // snippet.hide
+            /* snippet.hide */
+            \\"\\"\\"
+            \"\"\";
+        int visible = 2;
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: javaFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftUnclosedMultilineStringTreatedAsPresentation() {
+        let source = """
+        let s = \"\"\"
+        // snippet.hide
+        still here
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(source, snippet.presentationCode)
+    }
+
+    func testPythonMultilineStringsIgnoreMarkers() {
+        let pythonFile = Self.fakeSnippetsDir.appendingPathComponent("Example.py")
+        let source = """
+        single = \"\"\"on one line\"\"\"
+        a = \"\"\"
+        # snippet.hide
+        \"\"\"
+        b = '''
+        # snippet.hide
+        '''
+        # snippet.hide
+        hidden = True
+        # snippet.show
+        visible = True
+        """
+
+        let expectedCode = """
+        single = \"\"\"on one line\"\"\"
+        a = \"\"\"
+        # snippet.hide
+        \"\"\"
+        b = '''
+        # snippet.hide
+        '''
+        visible = True
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: pythonFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testJavaScriptTemplateLiteralIgnoresMarkers() {
+        let jsFile = Self.fakeSnippetsDir.appendingPathComponent("Example.js")
+        let source = """
+        const s = `
+        \\`
+        // snippet.hide
+        `;
+        // snippet.hide
+        const hidden = 1;
+        // snippet.show
+        const visible = 2;
+        """
+
+        let expectedCode = """
+        const s = `
+        \\`
+        // snippet.hide
+        `;
+        const visible = 2;
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: jsFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testGoRawStringIgnoresMarkersAndDoesNotEscapeBackslash() {
+        let goFile = Self.fakeSnippetsDir.appendingPathComponent("Example.go")
+        let source = """
+        s := `
+        // snippet.hide
+        trailing backslash \\`
+        // snippet.hide
+        hidden := 1
+        // snippet.show
+        visible := 2
+        """
+
+        let expectedCode = """
+        s := `
+        // snippet.hide
+        trailing backslash \\`
+        visible := 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: goFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testKotlinRawMultilineStringIgnoresMarkersAndBackslashBeforeClose() {
+        let kotlinFile = Self.fakeSnippetsDir.appendingPathComponent("Example.kt")
+        let source = """
+        val s = \"\"\"
+        // snippet.hide
+        \\
+        \"\"\"
+        // snippet.hide
+        val hidden = 1
+        // snippet.show
+        val visible = 2
+        """
+
+        let expectedCode = """
+        val s = \"\"\"
+        // snippet.hide
+        \\
+        \"\"\"
+        val visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: kotlinFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testCSharpRawAndVerbatimStringsIgnoreMarkers() {
+        let csharpFile = Self.fakeSnippetsDir.appendingPathComponent("Example.cs")
+        let source = """
+        var raw = \"\"\"\"
+        \"\"\"
+        // snippet.hide
+        \"\"\"\";
+        var verbatim = @"
+        ""escaped""
+        // snippet.hide
+        ";
+        // snippet.hide
+        var hidden = 1;
+        // snippet.show
+        var visible = 2;
+        """
+
+        let expectedCode = """
+        var raw = \"\"\"\"
+        \"\"\"
+        // snippet.hide
+        \"\"\"\";
+        var verbatim = @"
+        ""escaped""
+        // snippet.hide
+        ";
+        var visible = 2;
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: csharpFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testTomlLiteralMultilineStringIgnoresMarkers() {
+        let tomlFile = Self.fakeSnippetsDir.appendingPathComponent("Example.toml")
+        let source = """
+        path = 'C:\\Users\\'
+        body = '''
+        # snippet.hide
+        \\'''
+        # snippet.hide
+        hidden = true
+        # snippet.show
+        visible = true
+        """
+
+        let expectedCode = """
+        path = 'C:\\Users\\'
+        body = '''
+        # snippet.hide
+        \\'''
+        visible = true
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: tomlFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftNestedMultilineStringInsideInterpolation() {
+        let source = """
+        let s = \"\"\"
+        value: \\(foo(\"\"\"
+        // snippet.hide
+        \"\"\"))
+        // snippet.hide
+        still inside outer string
+        \"\"\"
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        let s = \"\"\"
+        value: \\(foo(\"\"\"
+        // snippet.hide
+        \"\"\"))
+        // snippet.hide
+        still inside outer string
+        \"\"\"
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testSwiftNestedBlockCommentWithTripleQuotesDoesNotCorruptState() {
+        let source = """
+        // Nested block comment test
+
+        /*
+          /* inner */ let fake = \"\"\"
+        */
+        // snippet.hide
+        let hidden = 1
+        // snippet.show
+        let visible = 2
+        """
+
+        let expectedCode = """
+        /*
+          /* inner */ let fake = \"\"\"
+        */
+        let visible = 2
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: Self.fakeSwiftFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testJavaScriptNestedTemplateLiteralInterpolation() {
+        let jsFile = Self.fakeSnippetsDir.appendingPathComponent("Example.js")
+        let source = """
+        const a = `outer ${`
+        // snippet.hide
+        inner
+        `}
+        // snippet.hide
+        still inside a`;
+        const b = `outer ${fn(`x` + `y`)} ${"`"}
+        // snippet.hide
+        still inside b`;
+        // snippet.hide
+        const hidden = 1;
+        // snippet.show
+        const visible = 2;
+        """
+
+        let expectedCode = """
+        const a = `outer ${`
+        // snippet.hide
+        inner
+        `}
+        // snippet.hide
+        still inside a`;
+        const b = `outer ${fn(`x` + `y`)} ${"`"}
+        // snippet.hide
+        still inside b`;
+        const visible = 2;
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: jsFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testJSXTextApostropheBeforeTemplateLiteral() {
+        let jsxFile = Self.fakeSnippetsDir.appendingPathComponent("Example.jsx")
+        let source = """
+        const el = <p>It's {`
+        // snippet.hide
+        inside template
+        `}</p>;
+        // snippet.hide
+        const hidden = 1;
+        // snippet.show
+        const visible = 2;
+        """
+
+        let expectedCode = """
+        const el = <p>It's {`
+        // snippet.hide
+        inside template
+        `}</p>;
+        const visible = 2;
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: jsxFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testCSharpInterpolatedVerbatimString() {
+        let csharpFile = Self.fakeSnippetsDir.appendingPathComponent("Example.cs")
+        let source = """
+        var a = @$"
+        // snippet.hide
+        hello {name}
+        ";
+        var b = $@"
+        // snippet.hide
+        world {name}
+        ";
+        // snippet.hide
+        var hidden = 1;
+        // snippet.show
+        var visible = 2;
+        """
+
+        let expectedCode = """
+        var a = @$"
+        // snippet.hide
+        hello {name}
+        ";
+        var b = $@"
+        // snippet.hide
+        world {name}
+        ";
+        var visible = 2;
+        """
+
+        let snippet = Snippet(parsing: source, sourceFile: csharpFile)
+        XCTAssertEqual(expectedCode, snippet.presentationCode)
+    }
+
+    func testKotlinAndTomlTrailingQuotesBeforeClosingDelimiter() {
+        let kotlinFile = Self.fakeSnippetsDir.appendingPathComponent("Example.kt")
+        let kotlinSource = """
+        val s = \"\"\"
+        hello\"\"\"\" + \"\"\"
+        // snippet.hide
+        \"\"\"
+        // snippet.hide
+        val hidden = 1
+        // snippet.show
+        val visible = 2
+        """
+        let kotlinExpected = """
+        val s = \"\"\"
+        hello\"\"\"\" + \"\"\"
+        // snippet.hide
+        \"\"\"
+        val visible = 2
+        """
+        XCTAssertEqual(kotlinExpected, Snippet(parsing: kotlinSource, sourceFile: kotlinFile).presentationCode)
+
+        let tomlFile = Self.fakeSnippetsDir.appendingPathComponent("Example.toml")
+        let tomlSource = """
+        arr = [\"\"\"hello\"\"\"\", \"\"\"
+        # snippet.hide
+        \"\"\"]
+        lit = ['''hello'''', '''
+        # snippet.hide
+        ''']
+        # snippet.hide
+        hidden = true
+        # snippet.show
+        visible = true
+        """
+        let tomlExpected = """
+        arr = [\"\"\"hello\"\"\"\", \"\"\"
+        # snippet.hide
+        \"\"\"]
+        lit = ['''hello'''', '''
+        # snippet.hide
+        ''']
+        visible = true
+        """
+        XCTAssertEqual(tomlExpected, Snippet(parsing: tomlSource, sourceFile: tomlFile).presentationCode)
+    }
+}

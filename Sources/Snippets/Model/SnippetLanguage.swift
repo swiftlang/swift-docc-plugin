@@ -134,3 +134,136 @@ public enum SnippetLanguage: String, CaseIterable, Sendable {
         }
     }
 }
+
+/// A multiline string literal syntax supported by a snippet language.
+enum MultilineStringStyle: Equatable, Sendable {
+    /// Triple double-quoted multiline string literal (`""" ... """`).
+    case tripleDoubleQuote(
+        allowsBackslashEscapes: Bool,
+        allowsExtendedDelimiters: Bool = false,
+        requiresNewlineAfterOpening: Bool = false,
+        allowsExtraQuotes: Bool = false,
+        allowsTrailingQuotesBeforeClose: Bool = false,
+        supportsDollarBraceInterpolation: Bool = false
+    )
+
+    /// Triple single-quoted multiline string literal (`''' ... '''`).
+    case tripleSingleQuote(
+        allowsBackslashEscapes: Bool,
+        allowsTrailingQuotesBeforeClose: Bool = false
+    )
+
+    /// Backtick-delimited multiline string literal (`` ` ... ` ``).
+    case backtick(
+        allowsBackslashEscapes: Bool,
+        supportsDollarBraceInterpolation: Bool = false
+    )
+
+    /// C# verbatim string literal (`@"..."`, `$@"..."`, `@$"..."` with `""` escaping quotes).
+    case csharpVerbatim
+}
+
+/// How single-line single-quoted literals (`'...'`) behave in a snippet language.
+enum SingleQuoteBehavior: Equatable, Sendable {
+    /// Single quotes do not delimit string or character literals.
+    case none
+    /// Single-quoted literals support backslash escapes (e.g., `'\''`).
+    case escaped
+    /// Single-quoted literals treat backslashes literally (e.g., TOML `'...'`).
+    case literal
+}
+
+extension SnippetLanguage {
+    /// Multiline string literal syntaxes used by this language.
+    var multilineStringStyles: [MultilineStringStyle] {
+        switch self {
+        case .swift:
+            return [
+                .tripleDoubleQuote(
+                    allowsBackslashEscapes: true,
+                    allowsExtendedDelimiters: true,
+                    requiresNewlineAfterOpening: true
+                ),
+            ]
+        case .java:
+            return [.tripleDoubleQuote(allowsBackslashEscapes: true)]
+        case .kotlin:
+            return [
+                .tripleDoubleQuote(
+                    allowsBackslashEscapes: false,
+                    allowsTrailingQuotesBeforeClose: true,
+                    supportsDollarBraceInterpolation: true
+                ),
+            ]
+        case .scala:
+            return [
+                .tripleDoubleQuote(
+                    allowsBackslashEscapes: false,
+                    allowsTrailingQuotesBeforeClose: true
+                ),
+            ]
+        case .groovy:
+            return [
+                .tripleDoubleQuote(
+                    allowsBackslashEscapes: true,
+                    supportsDollarBraceInterpolation: true
+                ),
+                .tripleSingleQuote(allowsBackslashEscapes: true),
+            ]
+        case .python:
+            return [
+                .tripleDoubleQuote(allowsBackslashEscapes: true),
+                .tripleSingleQuote(allowsBackslashEscapes: true),
+            ]
+        case .toml:
+            return [
+                .tripleDoubleQuote(
+                    allowsBackslashEscapes: true,
+                    allowsTrailingQuotesBeforeClose: true
+                ),
+                .tripleSingleQuote(
+                    allowsBackslashEscapes: false,
+                    allowsTrailingQuotesBeforeClose: true
+                ),
+            ]
+        case .csharp:
+            return [
+                .tripleDoubleQuote(allowsBackslashEscapes: false, allowsExtraQuotes: true),
+                .csharpVerbatim,
+            ]
+        case .javascript, .typescript:
+            return [
+                .backtick(
+                    allowsBackslashEscapes: true,
+                    supportsDollarBraceInterpolation: true
+                ),
+            ]
+        case .go:
+            return [.backtick(allowsBackslashEscapes: false)]
+        case .c, .cpp, .objectiveC, .rust, .ruby, .bash, .zsh, .xml, .html, .yaml:
+            return []
+        }
+    }
+
+    /// How single-line single-quoted literals behave when scanning code lines.
+    var singleQuoteBehavior: SingleQuoteBehavior {
+        switch self {
+        case .java, .kotlin, .scala, .groovy, .python, .csharp, .javascript, .typescript, .go:
+            return .escaped
+        case .toml:
+            return .literal
+        case .swift, .c, .cpp, .objectiveC, .rust, .ruby, .bash, .zsh, .xml, .html, .yaml:
+            return .none
+        }
+    }
+
+    /// Whether block comments nest in this language.
+    var supportsNestedBlockComments: Bool {
+        switch self {
+        case .swift, .kotlin, .scala, .rust:
+            return true
+        default:
+            return false
+        }
+    }
+}
